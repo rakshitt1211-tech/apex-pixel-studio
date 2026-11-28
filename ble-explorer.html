@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apex BLE Explorer</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#10131b;color:#eef2ff;font:16px system-ui,Arial,sans-serif;padding:24px}
+main{max-width:760px;margin:auto}.panel{background:#1a2030;border:1px solid #343d54;border-radius:16px;padding:20px;margin:16px 0}
+h1{margin:0 0 8px;font-size:28px}p{color:#c3cbe0;line-height:1.5}
+button{background:#6d7cff;color:white;border:0;border-radius:10px;padding:13px 18px;font-weight:700;font-size:15px;cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}.muted{color:#aab4ca;font-size:13px}
+#status{font-weight:700;margin-top:12px}.service{border:1px solid #3b4660;border-radius:12px;padding:14px;margin:12px 0;background:#131927}
+.uuid{font-family:ui-monospace,monospace;overflow-wrap:anywhere;color:#b9c5ff}.char{margin:10px 0;padding:10px;border-left:3px solid #7787ff;background:#20283a;border-radius:6px}
+.tag{display:inline-block;background:#303b55;padding:3px 7px;border-radius:6px;font-size:12px;margin:3px 4px 0 0}
+#error{color:#ffaaaa;white-space:pre-wrap}.good{color:#91e4b2}
+</style>
+</head>
+<body><main>
+<h1>Apex BLE Explorer</h1>
+<p>Read-only inspection for your MELK-OA10 controller. This page lists Bluetooth services and characteristic capabilities. It does not send LED commands or change the lights.</p>
+<section class="panel">
+<button id="connect">Connect &amp; inspect</button>
+<button id="disconnect" disabled>Disconnect</button>
+<div id="status">Status: Not connected</div>
+<p class="muted">Use Chrome or Edge on your PC. Keep the LED powered and close the original LED app before connecting.</p>
+<div id="error"></div>
+</section>
+<section class="panel">
+<h2>Discovered services</h2>
+<div id="results" class="muted">No device inspected yet.</div>
+</section>
+</main>
+<script>
+const SERVICE_UUIDS = ["0000fff0-0000-1000-8000-00805f9b34fb"];
+let device = null;
+const statusEl = document.getElementById("status");
+const resultsEl = document.getElementById("results");
+const errorEl = document.getElementById("error");
+const connectBtn = document.getElementById("connect");
+const disconnectBtn = document.getElementById("disconnect");
+function setStatus(s){statusEl.textContent="Status: "+s}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function caps(p){
+ const names=["read","write","writeWithoutResponse","notify","indicate"];
+ return names.filter(k=>p[k]).map(k=>`<span class="tag">${k}</span>`).join("") || '<span class="tag">no common properties</span>';
+}
+async function inspect(){
+ resultsEl.textContent="Reading available services…";
+ const services=await device.gatt.getPrimaryServices();
+ if(!services.length){resultsEl.textContent="No accessible primary services were returned.";return;}
+ let out="";
+ for(const service of services){
+   out+=`<div class="service"><div><b>Service</b></div><div class="uuid">${esc(service.uuid)}</div>`;
+   try{
+     const chars=await service.getCharacteristics();
+     if(!chars.length) out+='<p class="muted">No characteristics returned.</p>';
+     for(const ch of chars){
+       const p=ch.properties;
+       out+=`<div class="char"><b>Characteristic</b><div class="uuid">${esc(ch.uuid)}</div><div>${caps(p)}</div></div>`;
+     }
+   }catch(e){out+=`<p class="muted">Could not list characteristics: ${esc(e.message||e)}</p>`;}
+   out+="</div>";
+ }
+ resultsEl.innerHTML=out;
+}
+connectBtn.addEventListener("click",async()=>{
+ errorEl.textContent="";
+ if(!navigator.bluetooth){errorEl.textContent="Web Bluetooth is unavailable. Open this page in Chrome or Edge on a supported device.";return;}
+ try{
+   connectBtn.disabled=true;
+   setStatus("Choose your MELK-OA10 in the Bluetooth picker…");
+   device=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SERVICE_UUIDS});
+   device.addEventListener("gattserverdisconnected",()=>{setStatus("Disconnected");connectBtn.disabled=false;disconnectBtn.disabled=true;});
+   setStatus("Connecting…");
+   await device.gatt.connect();
+   setStatus("Connected to "+(device.name||"Bluetooth device"));
+   disconnectBtn.disabled=false;
+   await inspect();
+ }catch(e){
+   setStatus("Not connected");
+   errorEl.textContent=(e.name||"Error")+": "+(e.message||e);
+   connectBtn.disabled=false;
+ }
+});
+disconnectBtn.addEventListener("click",()=>{
+ if(device?.gatt?.connected) device.gatt.disconnect();
+ setStatus("Disconnected");
+ connectBtn.disabled=false;disconnectBtn.disabled=true;
+});
+</script>
+</body></html>
