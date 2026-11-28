@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apex Pixel Studio</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,Arial}*{box-sizing:border-box}
+body{margin:0;background:#0b1020;color:#eef2ff;padding:20px}
+main{max-width:760px;margin:auto}h1{margin:0 0 6px;font-size:28px}
+p{color:#aab5d0}.panel{background:#151d33;border:1px solid #2c3858;border-radius:16px;padding:16px;margin:14px 0}
+button,input{font:inherit}button{background:#536dfe;color:white;border:0;border-radius:10px;padding:11px 15px;margin:5px 5px 5px 0}
+button.secondary{background:#293653}input[type=color]{width:58px;height:42px;border:0;background:none}
+input[type=range]{width:100%}.frames{display:flex;flex-wrap:wrap;gap:8px}
+.frame{width:44px;height:44px;border:2px solid #fff6;border-radius:10px}
+#status{font-size:14px;color:#ffd479}.small{font-size:13px;color:#aab5d0}
+</style>
+</head>
+<body><main>
+<h1>⚡ Apex Pixel Studio</h1>
+<p>Experimental BLE animation controller for MELK-OA10.</p>
+<div class="panel">
+<h3>Bluetooth connection</h3>
+<button id="connect">Connect LED</button><span id="status">Not connected</span>
+<p class="small">Bluetooth commands and device compatibility are unverified. This prototype must be tested with your light.</p>
+</div>
+<div class="panel">
+<h3>Colour</h3>
+<input id="color" type="color" value="#ff1744">
+<label>Brightness <span id="bv">100%</span></label>
+<input id="brightness" type="range" min="1" max="100" value="100">
+<button id="send">Send colour</button>
+<button class="secondary" id="off">Black / off</button>
+</div>
+<div class="panel">
+<h3>Animation frames</h3>
+<div class="frames" id="frames"></div>
+<button id="add">Add current colour</button>
+<button class="secondary" id="play">Preview animation</button>
+<button class="secondary" id="stop">Stop</button>
+<label>Speed <span id="sv">1.0 s</span></label>
+<input id="speed" type="range" min="200" max="3000" step="100" value="1000">
+</div>
+<div class="panel">
+<h3>Notes</h3>
+<p class="small">The preview works locally. Bluetooth requires a supported browser (usually Chrome on Android or desktop) and a secure HTTPS page. The UUID and packet format in this prototype are guesses, not confirmed MELK-OA10 specifications.</p>
+</div>
+</main>
+<script>
+let device=null, characteristic=null, frames=['#ff1744','#2979ff','#00e676'];let timer=null,idx=0;
+const $=id=>document.getElementById(id);
+function draw(){ $('frames').innerHTML='';frames.forEach((c,i)=>{let b=document.createElement('button');b.className='frame';b.style.background=c;b.title='Frame '+(i+1);b.onclick=()=>{$('color').value=c};$('frames').append(b)});}
+function rgb(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))}
+async function sendColor(hex){if(!characteristic){$('status').textContent='Connect first';return}
+let [r,g,b]=rgb(hex),k=+$('brightness').value/100;
+let packet=new Uint8Array([0x7e,0x07,0x05,0x03,Math.round(r*k),Math.round(g*k),Math.round(b*k),0x10,0xef]);
+try{await characteristic.writeValue(packet);$('status').textContent='Command sent (unverified)'}catch(e){$('status').textContent='Send failed: '+e.message}}
+$('connect').onclick=async()=>{try{if(!navigator.bluetooth){$('status').textContent='Web Bluetooth unavailable. Use Chrome over HTTPS.';return}
+device=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:['0000fff0-0000-1000-8000-00805f9b34fb']});
+let server=await device.gatt.connect(),service=await server.getPrimaryService('0000fff0-0000-1000-8000-00805f9b34fb');
+characteristic=await service.getCharacteristic('0000fff3-0000-1000-8000-00805f9b34fb');$('status').textContent='Connected: '+device.name;
+}catch(e){$('status').textContent=e.message}};
+$('send').onclick=()=>sendColor($('color').value);
+$('off').onclick=()=>sendColor('#000000');
+$('brightness').oninput=()=> $('bv').textContent=$('brightness').value+'%';
+$('speed').oninput=()=> $('sv').textContent=(+$('speed').value/1000).toFixed(1)+' s';
+$('add').onclick=()=>{frames.push($('color').value);draw()};
+$('play').onclick=()=>{clearInterval(timer);if(!frames.length)return;idx=0;let tick=()=>{let c=frames[idx++%frames.length];$('color').value=c;sendColor(c)};tick();timer=setInterval(tick,+$('speed').value)};
+$('stop').onclick=()=>clearInterval(timer);
+draw();
+</script></body></html>
