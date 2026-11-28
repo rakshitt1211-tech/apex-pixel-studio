@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apex BLE Monitor</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;padding:22px;background:#10131b;color:#eef2ff;font:16px system-ui,Arial}
+main{max-width:760px;margin:auto}.panel{background:#1a2030;border:1px solid #343d54;border-radius:15px;padding:18px;margin:14px 0}
+h1{margin:0 0 8px}p{color:#c3cbe0;line-height:1.5}button{background:#6d7cff;color:white;border:0;border-radius:9px;padding:12px 15px;font-weight:700;margin:5px 5px 5px 0}
+button:disabled{opacity:.45}.muted{color:#aab4ca;font-size:13px}.uuid{font:13px ui-monospace,monospace;overflow-wrap:anywhere;color:#b9c5ff}
+pre{background:#111827;border-radius:8px;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;min-height:42px;color:#bde7ca}
+#status{font-weight:700}#err{color:#ffaaaa;white-space:pre-wrap}
+</style></head><body><main>
+<h1>Apex BLE Monitor</h1>
+<p>Read-only check of the MELK-OA10 Bluetooth channels. This tool does not write commands or change LED effects.</p>
+<section class="panel">
+<button id="connect">Connect to MELK-OA10</button><button id="disconnect" disabled>Disconnect</button>
+<div id="status">Status: Not connected</div><div id="err"></div>
+</section>
+<section class="panel">
+<h2>FFF3 — Read channel</h2><div class="uuid">0000fff3-0000-1000-8000-00805f9b34fb</div>
+<button id="read3" disabled>Read FFF3</button><pre id="out3">No data read yet.</pre>
+</section>
+<section class="panel">
+<h2>FFF4 — Read / notification channel</h2><div class="uuid">0000fff4-0000-1000-8000-00805f9b34fb</div>
+<button id="read4" disabled>Read FFF4</button><button id="notify" disabled>Start notifications</button><button id="stop" disabled>Stop notifications</button>
+<pre id="out4">No data received yet.</pre>
+</section>
+<p class="muted">If the original LED app is connected, close it completely before connecting here. Keep the LED powered.</p>
+</main><script>
+const S='0000fff0-0000-1000-8000-00805f9b34fb', C3='0000fff3-0000-1000-8000-00805f9b34fb', C4='0000fff4-0000-1000-8000-00805f9b34fb';
+let dev=null, ch3=null, ch4=null, listening=false;
+const $=id=>document.getElementById(id);
+function status(s){$('status').textContent='Status: '+s}
+function dump(buf){
+ const a=new Uint8Array(buf);
+ const hex=Array.from(a,x=>x.toString(16).padStart(2,'0')).join(' ');
+ const ascii=Array.from(a,x=>(x>=32&&x<=126)?String.fromCharCode(x):'.').join('');
+ return `Bytes: ${a.length}\nHEX: ${hex||'(empty)'}\nTEXT: ${ascii||'(empty)'}`;
+}
+function enable(on){['read3','read4','notify'].forEach(id=>$(id).disabled=!on);$('disconnect').disabled=!on;}
+$('connect').onclick=async()=>{
+ $('err').textContent='';
+ try{
+  if(!navigator.bluetooth) throw new Error('Web Bluetooth is unavailable. Use Chrome or Edge on your PC.');
+  $('connect').disabled=true;status('Choose MELK-OA10 in the Bluetooth picker…');
+  dev=await navigator.bluetooth.requestDevice({filters:[{services:[S]}]});
+  dev.addEventListener('gattserverdisconnected',()=>{status('Disconnected');enable(false);$('connect').disabled=false;ch3=ch4=null;});
+  const server=await dev.gatt.connect();status('Connected to '+(dev.name||'device'));
+  const service=await server.getPrimaryService(S);
+  ch3=await service.getCharacteristic(C3);ch4=await service.getCharacteristic(C4);
+  enable(true);$('stop').disabled=true;
+ }catch(e){status('Not connected');$('err').textContent=(e.name||'Error')+': '+(e.message||e);$('connect').disabled=false;}
+};
+$('disconnect').onclick=()=>{if(listening&&ch4){ch4.stopNotifications().catch(()=>{});listening=false;}if(dev?.gatt?.connected)dev.gatt.disconnect();};
+$('read3').onclick=async()=>{try{$('out3').textContent=dump((await ch3.readValue()).buffer);}catch(e){$('out3').textContent='Read failed: '+e.message;}};
+$('read4').onclick=async()=>{try{$('out4').textContent=dump((await ch4.readValue()).buffer);}catch(e){$('out4').textContent='Read failed: '+e.message;}};
+$('notify').onclick=async()=>{try{await ch4.startNotifications();listening=true;ch4.addEventListener('characteristicvaluechanged',e=>{$('out4').textContent='Notification received:\n'+dump(e.target.value.buffer);});$('notify').disabled=true;$('stop').disabled=false;$('out4').textContent='Listening for notifications…';}catch(e){$('out4').textContent='Could not start notifications: '+e.message;}};
+$('stop').onclick=async()=>{try{await ch4.stopNotifications();listening=false;$('notify').disabled=false;$('stop').disabled=true;}catch(e){$('out4').textContent='Could not stop notifications: '+e.message;}};
+</script></body></html>
