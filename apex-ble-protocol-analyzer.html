@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apex BLE Protocol Analyzer</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#141c31;--panel2:#1b2742;--line:#2b3a5d;--text:#edf2ff;--muted:#9eaccb;--accent:#77a7ff;--good:#70d6a5;--warn:#ffd27a}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#0b1020,#101a30);color:var(--text);font:15px system-ui,Segoe UI,Arial,sans-serif}
+main{max-width:980px;margin:auto;padding:22px 16px 50px}.top{padding:22px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(120deg,#192746,#121b30)}
+h1{margin:0 0 7px;font-size:clamp(25px,5vw,36px)}h2{font-size:19px;margin:0 0 14px}p{color:var(--muted);line-height:1.5}.tag{display:inline-block;padding:5px 9px;border-radius:99px;background:#24385d;color:#bcd2ff;font-size:12px;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:16px}.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:17px;margin-top:15px}
+label{display:block;color:#c8d5f2;font-weight:650;margin:12px 0 7px}textarea,input,select{width:100%;background:#0b1325;border:1px solid #34476d;color:var(--text);border-radius:10px;padding:12px;font:14px ui-monospace,Consolas,monospace}
+textarea{min-height:100px;resize:vertical}button{background:#315da9;color:white;border:0;border-radius:10px;padding:11px 15px;font-weight:700;cursor:pointer;margin:8px 7px 0 0}button.secondary{background:#283650}button:active{transform:translateY(1px)}
+.reading{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.reading:last-child{border:0}.reading strong{display:block}.hex{font:13px ui-monospace,Consolas,monospace;color:#bcd2ff;overflow-wrap:anywhere}
+.result{padding:12px;background:#0b1325;border:1px solid var(--line);border-radius:10px;margin-top:12px;min-height:48px;line-height:1.6}
+.bytegrid{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.byte{font:12px ui-monospace,monospace;padding:7px 8px;border-radius:7px;background:#24324d;border:1px solid #3a4c70}.byte.changed{background:#583f20;border-color:#b9873b;color:#ffe0a1}.byte small{display:block;color:#9eaccb;font-size:9px;text-align:center;margin-bottom:3px}
+.note{border-left:3px solid var(--warn);padding:10px 12px;background:#292516;border-radius:7px;color:#f5dfb5}.safe{border-left:3px solid var(--good);padding:10px 12px;background:#132b29;border-radius:7px;color:#b9f1d9}
+footer{color:var(--muted);font-size:12px;margin-top:20px}
+</style>
+</head>
+<body>
+<main>
+ <section class="top">
+  <span class="tag">OFFLINE • READ-ONLY ANALYSIS</span>
+  <h1>Apex BLE Protocol Analyzer</h1>
+  <p>Compare the readings already collected from your MELK-OA10 controller. This page does not connect to the LED and does not send commands.</p>
+ </section>
+
+ <div class="grid">
+  <section class="card">
+   <h2>Known observations</h2>
+   <div class="reading"><div><strong>Static colour</strong><div class="hex">… 2E 32 …</div></div><span class="tag">Recorded</span></div>
+   <div class="reading"><div><strong>Magic Forward</strong><div class="hex">… 31 2F …</div></div><span class="tag">Recorded</span></div>
+   <div class="reading"><div><strong>Magic Backward</strong><div class="hex">… 33 0D …</div></div><span class="tag">Recorded</span></div>
+   <div class="reading"><div><strong>7-Color Energy</strong><div class="hex">… 36 05 …</div></div><span class="tag">Recorded</span></div>
+   <p>These pairs are observed bytes, not decoded mode commands.</p>
+  </section>
+  <section class="card">
+   <h2>Latest captured response</h2>
+   <p>FFF3 reading supplied for 7-Color Energy:</p>
+   <div class="hex">7E 07 83 12 36 05 06 FF EF 39 33 30 30 44 31 33 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00</div>
+   <div class="safe" style="margin-top:13px">The latest capture matches the earlier 7-Color Energy observation at byte positions 4–5 (counting from zero: 4 and 5).</div>
+  </section>
+ </div>
+
+ <section class="card">
+  <h2>Compare two BLE readings</h2>
+  <p>Paste hexadecimal bytes separated by spaces. The analyzer highlights positions that differ. It works locally in this browser.</p>
+  <label for="a">Reading A</label>
+  <textarea id="a" spellcheck="false">7e 07 83 12 2e 32 06 ff ef 39 33 30 30 44 31 33 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00</textarea>
+  <label for="b">Reading B</label>
+  <textarea id="b" spellcheck="false">7e 07 83 12 36 05 06 ff ef 39 33 30 30 44 31 33 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00</textarea>
+  <button id="compare">Compare readings</button>
+  <button class="secondary" id="swap">Swap A and B</button>
+  <div id="result" class="result" aria-live="polite">Press “Compare readings” to inspect the differences.</div>
+  <div id="bytes" class="bytegrid"></div>
+ </section>
+
+ <section class="card">
+  <h2>Inspect a new reading</h2>
+  <p>Paste a reading from the BLE Monitor to see its byte positions and length.</p>
+  <label for="newread">Hex data</label>
+  <textarea id="newread" spellcheck="false" placeholder="Example: 7e 07 83 12 36 05 06 ff ef ..."></textarea>
+  <button id="inspect">Inspect bytes</button>
+  <div id="inspectResult" class="result" aria-live="polite">No reading inspected yet.</div>
+  <div id="inspectBytes" class="bytegrid"></div>
+ </section>
+
+ <section class="card">
+  <h2>What this tells us (and what it doesn't)</h2>
+  <ul style="color:#c4d0e9;line-height:1.7;padding-left:20px">
+   <li>It can show which response bytes change between observed effects.</li>
+   <li>It cannot identify the meaning of a byte just from its value.</li>
+   <li>These are FFF3 read responses; they are not necessarily the packets used to set an effect.</li>
+   <li>We still need reliable protocol evidence before claiming individual-pixel control.</li>
+  </ul>
+  <div class="note">Do not send guessed hexadecimal packets or write unknown data to the controller. This analyzer is intentionally read-only.</div>
+ </section>
+ <footer>Apex Pixel Studio • Protocol investigation tool • No network access, no Bluetooth connection, no commands sent.</footer>
+</main>
+<script>
+function parseHex(s){
+ const cleaned=s.trim().replace(/0x/gi,'').replace(/[^0-9a-fA-F]+/g,' ').trim();
+ if(!cleaned) return [];
+ return cleaned.split(/\s+/).map(x=>{if(!/^[0-9a-fA-F]{1,2}$/.test(x)) throw Error('Invalid byte: '+x);return parseInt(x,16);});
+}
+function renderBytes(el,arr,other){
+ el.innerHTML='';
+ arr.forEach((v,i)=>{
+  const d=document.createElement('div');d.className='byte'+(other && other[i]!==v?' changed':'');
+  const sm=document.createElement('small');sm.textContent=i;
+  d.append(sm,document.createTextNode(v.toString(16).padStart(2,'0').toUpperCase()));el.append(d);
+ });
+}
+document.getElementById('compare').onclick=()=>{
+ const out=document.getElementById('result'),grid=document.getElementById('bytes');
+ try{
+  const a=parseHex(document.getElementById('a').value),b=parseHex(document.getElementById('b').value);
+  if(!a.length||!b.length) throw Error('Paste both readings first.');
+  const max=Math.max(a.length,b.length),diff=[];
+  for(let i=0;i<max;i++) if(a[i]!==b[i]) diff.push(i);
+  out.textContent=`Reading A: ${a.length} bytes • Reading B: ${b.length} bytes • Different positions: ${diff.length?diff.join(', '):'none'}. Positions are zero-based.`;
+  grid.innerHTML='';
+  for(let i=0;i<max;i++){
+   const d=document.createElement('div');d.className='byte'+(a[i]!==b[i]?' changed':'');
+   const sm=document.createElement('small');sm.textContent='byte '+i;
+   d.append(sm,document.createTextNode((a[i]===undefined?'—':a[i].toString(16).padStart(2,'0').toUpperCase())+' / '+(b[i]===undefined?'—':b[i].toString(16).padStart(2,'0').toUpperCase())));
+   grid.append(d);
+  }
+ }catch(e){out.textContent=e.message;grid.innerHTML='';}
+};
+document.getElementById('swap').onclick=()=>{
+ const a=document.getElementById('a'),b=document.getElementById('b'),t=a.value;a.value=b.value;b.value=t;
+};
+document.getElementById('inspect').onclick=()=>{
+ const out=document.getElementById('inspectResult'),grid=document.getElementById('inspectBytes');
+ try{
+  const a=parseHex(document.getElementById('newread').value);
+  if(!a.length) throw Error('Paste a reading first.');
+  out.textContent=`Valid reading: ${a.length} bytes. Values below are shown with zero-based byte positions.`;
+  renderBytes(grid,a);
+ }catch(e){out.textContent=e.message;grid.innerHTML='';}
+};
+</script>
+</body>
+</html>
